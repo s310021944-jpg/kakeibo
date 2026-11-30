@@ -1,5 +1,5 @@
-const V = 'kakeibo-v17';
-const FILES = ['./', './index.html', './style.css?v=17', './core.js?v=17', './kernel.js?v=17', './seed.js?v=17', './v-home.js?v=17', './v-shop.js?v=17', './v-log.js?v=17', './v-ana.js?v=17', './v-fund.js?v=17', './v-imp.js?v=17', './main.js?v=17', './manifest.webmanifest', './apple-touch-icon.png', './icon-512.png'];
+const V = 'kakeibo-v19';
+const FILES = ['./', './index.html', './style.css?v=19', './core.js?v=19', './kernel.js?v=19', './seed.js?v=19', './v-home.js?v=19', './v-shop.js?v=19', './v-log.js?v=19', './v-ana.js?v=19', './v-fund.js?v=19', './v-imp.js?v=19', './main.js?v=19', './manifest.webmanifest', './apple-touch-icon.png', './icon-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== V).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {

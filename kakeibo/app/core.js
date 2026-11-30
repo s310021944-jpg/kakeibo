@@ -1,5 +1,6 @@
 (function (root) {
   'use strict';
+  const EVCOLORS = [['#D64545', '赤'], ['#E08A3C', 'オレンジ'], ['#D6A82B', '黄'], ['#4F9A6B', '緑'], ['#3E78C2', '青'], ['#8E6BBF', '紫'], ['#7A808A', '灰']];
   const CATS = ['食費', '交通費', '日用品', '趣味', '娯楽', '旅行', '買い物', '医療', 'その他'];
   const pad = (n) => String(n).padStart(2, '0');
   const ymd = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
@@ -100,7 +101,7 @@
       return { id: String(e.id), date: e.date, shop: String(e.shop || ''), cat: CATS.indexOf(e.cat) >= 0 ? e.cat : 'その他', amt: Math.round(Number(e.amt)), inc: e.inc !== false, memo: String(e.memo || ''), proj: String(e.proj || ''), items: cleanItems(e.items), place: String(e.place || '').slice(0, 40), who: cleanWho(e.who) };
     });
     const quick = Array.isArray(obj.quick) ? obj.quick.filter((q) => q && Number(q.amt) >= 0).map((q) => ({ id: String(q.id), shop: String(q.shop || ''), cat: CATS.indexOf(q.cat) >= 0 ? q.cat : 'その他', amt: Math.round(Number(q.amt)) })) : d.quick;
-    const events = Array.isArray(obj.events) ? obj.events.filter((e) => e && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && e.title).map((e) => ({ id: String(e.id), date: e.date, time: /^\d{2}:\d{2}$/.test(e.time || '') ? e.time : '', title: String(e.title), place: String(e.place || '').slice(0, 40), who: cleanWho(e.who), note: String(e.note || '').slice(0, 500), uid: String(e.uid || '').slice(0, 120), kind: e.kind === 'メモ' ? 'メモ' : '予定' })) : [];
+    const events = Array.isArray(obj.events) ? obj.events.filter((e) => e && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && e.title).map((e) => ({ id: String(e.id), date: e.date, time: /^\d{2}:\d{2}$/.test(e.time || '') ? e.time : '', title: String(e.title), place: String(e.place || '').slice(0, 40), who: cleanWho(e.who), note: String(e.note || '').slice(0, 500), color: EVCOLORS.some((c) => c[0] === e.color) ? e.color : '', uid: String(e.uid || '').slice(0, 120), kind: e.kind === 'メモ' ? 'メモ' : '予定' })) : [];
     const hito = {}; if (obj.hito && typeof obj.hito === 'object') Object.keys(obj.hito).forEach((k) => { if (/^\d{4}-\d{2}-\d{2}$/.test(k) && obj.hito[k]) hito[k] = String(obj.hito[k]); });
     const mkItem = (i) => ({ id: String(i.id), name: String(i.name), qty: Math.max(1, Math.min(9, parseInt(i.qty, 10) || 1)), done: !!i.done });
     let shop = d.shop;
@@ -284,8 +285,11 @@
         if (m[7]) { const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5])); date = ymd(d); time = pad(d.getHours()) + ':' + pad(d.getMinutes()); }
         else time = m[4] + ':' + m[5];
       }
-      const title = un(p.SUMMARY && p.SUMMARY.v); if (!title) return;
-      out.push({ uid: un(p.UID && p.UID.v), date, time, title: title.slice(0, 80), place: un(p.LOCATION && p.LOCATION.v).slice(0, 40) });
+      let title = un(p.SUMMARY && p.SUMMARY.v).normalize('NFKC'); if (!title) return;
+      // Jリーグのカレンダー形式「[Ｊ１]:[H]VS名古屋 [キックオフ時間]14:00」を読みやすくする
+      const jm = title.match(/^\[(.+?)\]:\[([HA])\]\s*VS\s*(.+?)(?:\s*\[キックオフ時間\].*)?$/i);
+      if (jm) title = jm[3].trim() + '戦（' + jm[1] + '・' + (jm[2].toUpperCase() === 'H' ? 'ホーム' : 'アウェイ') + '）';
+      out.push({ uid: un(p.UID && p.UID.v), date, time, title: title.slice(0, 80), place: un(p.LOCATION && p.LOCATION.v).normalize('NFKC').slice(0, 40) });
     });
     return out.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   }
@@ -330,6 +334,6 @@
     const shops = data.shop.lists.filter((l) => l.day === date && shopLeft(l) > 0);
     return { total: sum(ex.filter(counted).map((e) => e.amt)), exps: ex, evs, shops, hito: data.hito[date] || '' };
   }
-  root.Core = { projWindow, tagTotals, cleanTags, whoTotals, cleanWho, parseEventsText, parseIcs, cleanItems, itemsToText, textToItems, findItems, chainKey, canonShop, applyLearn, learnFrom, parseReceipt, guessCat, matchShopItems, sum, AISLES, aisleOf, shopLeft, shopGroups, addShopItem, heatOf, dowName, dayLabel, shopDayChip, catRank, PALETTE, donutCSS, monthSeries, dowTotals, projCalc, projSeries, dayInfo, CATS, pad, ymd, parse, ym, num, yen, counted, addMonths, daysIn, monthTotal, catTotals, weekBars, forecast, budgetState, compareLastMonth, defaults, homeNote, normalize };
+  root.Core = { EVCOLORS, projWindow, tagTotals, cleanTags, whoTotals, cleanWho, parseEventsText, parseIcs, cleanItems, itemsToText, textToItems, findItems, chainKey, canonShop, applyLearn, learnFrom, parseReceipt, guessCat, matchShopItems, sum, AISLES, aisleOf, shopLeft, shopGroups, addShopItem, heatOf, dowName, dayLabel, shopDayChip, catRank, PALETTE, donutCSS, monthSeries, dowTotals, projCalc, projSeries, dayInfo, CATS, pad, ymd, parse, ym, num, yen, counted, addMonths, daysIn, monthTotal, catTotals, weekBars, forecast, budgetState, compareLastMonth, defaults, homeNote, normalize };
   if (typeof module !== 'undefined') module.exports = root.Core;
 })(typeof window !== 'undefined' ? window : globalThis);
