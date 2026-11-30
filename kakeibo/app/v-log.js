@@ -34,7 +34,7 @@
     const title = (d.getMonth() + 1) + '月' + d.getDate() + '日（' + C.dowName(date) + '）';
     const head = '<div class="hd"><div class="row"><button class="iconbtn" data-act="dayBack" aria-label="カレンダーへ戻る" style="margin-left:-10px">' + IC.back + '</button><span style="display:flex;align-items:center"><button class="iconbtn" data-act="dayMove" data-d="-1" aria-label="前の日" style="font-size:20px">‹</button><b style="font-size:17px">' + title + '</b><button class="iconbtn" data-act="dayMove" data-d="1" aria-label="次の日" style="font-size:20px">›</button></span><span style="width:44px"></span></div></div>';
     const rows = [];
-    s.evs.forEach((e) => rows.push('<div class="row2"><div style="display:flex;gap:12px"><span class="b" style="min-width:44px">' + esc(e.time || e.kind) + '</span><span><span class="a">' + esc(e.title) + '</span>' + ((e.place || (e.who && e.who.length)) ? '<div class="b">' + esc([e.place, e.who && e.who.length ? e.who.join('、') + 'と' : ''].filter(Boolean).join('・')) + '</div>' : '') + '</span></div><button class="x" data-act="evDel" data-id="' + e.id + '" aria-label="' + esc(e.title) + 'を削除" style="min-width:44px;min-height:44px;font-size:18px;color:var(--sub)">×</button></div>'));
+    s.evs.forEach((e) => rows.push('<div class="row2"><div style="display:flex;gap:12px"><span class="b" style="min-width:44px">' + esc(e.time || e.kind) + '</span><span><span class="a">' + esc(e.title) + '</span>' + ((e.place || (e.who && e.who.length)) ? '<div class="b">' + esc([e.place, e.who && e.who.length ? e.who.join('、') + 'と' : ''].filter(Boolean).join('・')) + '</div>' : '') + (e.note ? '<div class="b" style="white-space:pre-wrap;color:var(--text)">' + esc(e.note) + '</div>' : '') + '</span></div><div style="display:flex;align-items:center"><button class="link" data-act="evEdit" data-id="' + e.id + '">編集</button><button class="x" data-act="evDel" data-id="' + e.id + '" aria-label="' + esc(e.title) + 'を削除" style="min-width:44px;min-height:44px;font-size:18px;color:var(--sub)">×</button></div></div>'));
     s.shops.forEach((l) => rows.push('<button class="row2" style="width:100%;text-align:left" data-act="openShopList" data-id="' + l.id + '"><div style="display:flex;gap:12px"><span class="b" style="min-width:44px">買い出し</span><span class="a">' + esc(l.name) + '（残り' + C.shopLeft(l) + '件）</span></div><span class="b">›</span></button>'));
     s.exps.forEach((e) => rows.push('<div class="row2"><div style="display:flex;gap:12px"><span class="b" style="min-width:44px">支出</span><div><div class="a">' + esc(e.shop || '手入力') + '</div><div class="b">' + esc(e.cat) + (e.place ? '・' + esc(e.place) : '') + (e.who && e.who.length ? '・' + esc(e.who.join('、')) + 'と' : '') + (e.inc === false ? '・集計外' : '') + '</div>' + (e.items && e.items.length ? '<div class="b" style="white-space:normal">' + esc(e.items.slice(0, 4).map((i) => i.n).join('、') + (e.items.length > 4 ? ' ほか' + (e.items.length - 4) + '点' : '')) + '</div>' : '') + '</div></div><div style="display:flex;align-items:center"><span class="amt">' + C.num(e.amt) + '円</span><button class="link" data-act="edit" data-id="' + e.id + '">編集</button></div></div>'));
     const stream = '<div class="card pad">' + (rows.length ? rows.join('') : '<div class="empty">この日の記録はありません。</div>') + '</div>';
@@ -48,14 +48,15 @@
 
   K.sheets.ev = function () {
     const f = S.evForm;
-    return K.sheet('予定・メモを追加',
+    return K.sheet(f.id ? '予定・メモを編集' : '予定・メモを追加',
       '<div class="chips">' + ['予定', 'メモ'].map((k) => '<button class="chip ' + (f.kind === k ? 'on' : '') + '" data-act="evKind" data-k="' + k + '">' + k + '</button>').join('') + '</div>' +
       '<label class="f">内容（必須）<input class="in" id="ev-title" data-f="evTitle" value="' + esc(f.title) + '" placeholder="例：歯医者"></label>' +
       '<label class="f">場所（任意）<input class="in" data-f="evPlace" value="' + esc(f.place || '') + '" placeholder="例：渋谷駅、○○クリニック"></label>' +
       K.whoRow(f.who || [], 'ev') +
       '<label class="f">日付<input class="in" type="date" data-f="evDate" value="' + esc(f.date) + '"></label>' +
       '<label class="f">時刻（任意）<input class="in" type="time" data-f="evTime" value="' + esc(f.time) + '"></label>' +
-      '<button class="btn ' + (f.title.trim() ? '' : 'off') + '" data-act="evSave">追加する</button>', '予定・メモを追加');
+      '<label class="f">メモ（任意）<textarea class="in" data-f="evNote" rows="3" style="height:auto;padding:10px" placeholder="例：チケット 3,500円、持ち物…">' + esc(f.note || '') + '</textarea></label>' +
+      '<button class="btn ' + (f.title.trim() ? '' : 'off') + '" data-act="evSave">' + (f.id ? '更新する' : '追加する') + '</button>', '予定・メモを追加');
   };
   K.F.evTitle = { input: (el) => { S.evForm.title = el.value; const b = document.querySelector('.sheet .btn[data-act=evSave]'); if (b) b.classList.toggle('off', !el.value.trim()); } };
   // ウェブページ・コピーした文字・写真から予定を取り込む
@@ -127,6 +128,7 @@
     r.onerror = () => { m.err = 'ファイルを開けませんでした'; K.render(); };
     r.readAsText(f);
   } };
+  K.F.evNote = { input: (el) => { S.evForm.note = el.value; } };
   K.F.evPlace = { input: (el) => { S.evForm.place = el.value; } };
   K.F.evDate = { change: (el) => { S.evForm.date = el.value || today(); } };
   K.F.evTime = { change: (el) => { S.evForm.time = el.value; } };
@@ -138,7 +140,7 @@
     dayBack: () => { S.dayPage = false; S.hitoIn = null; K.render(); },
     dayMove: (d) => { const x = C.parse(S.sel); S.sel = C.ymd(new Date(x.getFullYear(), x.getMonth(), x.getDate() + Number(d.d))); S.calM = C.ym(S.sel); S.hitoIn = null; K.render(); },
     daySwipe: (d) => A.dayMove({ d: d.d }),
-    evNew: () => { S.evForm = { title: '', date: S.dayPage ? S.sel : today(), time: '', place: '', who: [], kind: '予定' }; S.sheet = 'ev'; K.render(); },
+    evNew: () => { S.evForm = { title: '', date: S.dayPage ? S.sel : today(), time: '', place: '', who: [], note: '', id: '', kind: '予定' }; S.sheet = 'ev'; K.render(); },
     webOpen: () => { S.web = newWeb(); S.sheet = 'web'; K.render(); },
     webAi: () => { S.web.ai = !S.web.ai; K.render(); },
     webPage: () => {
@@ -173,7 +175,15 @@
       S.sheet = null; S.ics = null; K.save(); K.showToast(add + '件追加' + (upd ? '、' + upd + '件更新' : '') + 'しました', () => K.restore(before)); K.render();
     },
     evKind: (d) => { S.evForm.kind = d.k; K.render(); },
-    evSave: () => { const f = S.evForm; if (!f.title.trim()) return; D().events.push({ id: K.nid('v'), date: f.date, time: f.time, title: f.title.trim(), place: (f.place || '').trim(), who: (f.who || []).slice(), uid: '', kind: f.kind }); S.sheet = null; S.evForm = null; S.sel = f.date; K.save(); K.showToast(f.kind + 'を追加しました'); K.render(); },
+    evEdit: (d) => { const e = D().events.find((x) => x.id === d.id); if (!e) return; S.evForm = { id: e.id, title: e.title, date: e.date, time: e.time || '', place: e.place || '', who: (e.who || []).slice(), note: e.note || '', kind: e.kind, uid: e.uid || '' }; S.sheet = 'ev'; K.render(); },
+    evSave: () => {
+      const f0 = S.evForm;
+      if (f0 && f0.id) {
+        if (!f0.title.trim()) return; const e = D().events.find((x) => x.id === f0.id); if (!e) return;
+        const before = K.snapshot();
+        Object.assign(e, { title: f0.title.trim(), date: f0.date, time: f0.time, place: (f0.place || '').trim(), who: (f0.who || []).slice(), note: (f0.note || '').trim(), kind: f0.kind });
+        S.sheet = null; S.evForm = null; S.sel = e.date; K.save(); K.showToast('更新しました', () => K.restore(before)); K.render(); return;
+      } const f = S.evForm; if (!f.title.trim()) return; D().events.push({ id: K.nid('v'), date: f.date, time: f.time, title: f.title.trim(), place: (f.place || '').trim(), who: (f.who || []).slice(), note: (f.note || '').trim(), uid: '', kind: f.kind }); S.sheet = null; S.evForm = null; S.sel = f.date; K.save(); K.showToast(f.kind + 'を追加しました'); K.render(); },
     evDel: (d) => { const before = K.snapshot(); D().events = D().events.filter((e) => e.id !== d.id); K.save(); K.showToast('削除しました', () => K.restore(before)); K.render(); },
     hitoSave: () => { const v = (S.hitoIn || '').trim(); if (!v) return; D().hito[S.sel] = v; S.hitoIn = null; K.commit(); },
     hitoDel: () => { delete D().hito[S.sel]; S.hitoIn = null; K.commit(); },
