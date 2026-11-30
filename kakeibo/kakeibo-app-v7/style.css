@@ -9,7 +9,7 @@ input,select{font:inherit;font-size:16px;color:var(--text)}
 #app{position:fixed;inset:0;display:flex;flex-direction:column;max-width:520px;margin:0 auto;background:var(--bg)}
 .sc{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 20px 24px;display:flex;flex-direction:column;gap:12px}
 .sc>*{flex-shrink:0}
-.hd{margin:0 -20px;background:var(--head);color:var(--onHead);border-radius:0 0 22px 22px;padding:calc(env(safe-area-inset-top) + 6px) 20px 16px;display:flex;flex-direction:column;gap:4px}
+.hd{margin:12px 0 0;background:var(--head);color:var(--onHead);border-radius:22px;padding:6px 20px 16px;display:flex;flex-direction:column;gap:4px}
 .hd .row{display:flex;justify-content:space-between;align-items:center;min-height:44px}
 .hd .sub{font-size:13px;color:var(--onHeadSub)}
 .hd h1{margin:0;font-size:26px;font-weight:700}
