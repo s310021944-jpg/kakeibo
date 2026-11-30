@@ -73,14 +73,14 @@
 
   // ---------- 記録シート ----------
   function newForm(e) {
-    return e ? { id: e.id, amt: String(e.amt), shop: e.shop, date: e.date, cat: e.cat, inc: e.inc !== false, memo: e.memo || '', proj: e.proj || '', itemsText: C.itemsToText(e.items), place: e.place || '', who: (e.who || []).slice(), more: e.inc === false || !!e.memo || !!e.proj || !!e.place || !!(e.items && e.items.length) } : { id: '', amt: '', shop: '', date: today(), cat: '食費', inc: true, memo: '', proj: '', itemsText: '', place: '', who: [], more: false };
+    return e ? { id: e.id, amt: String(e.amt), shop: e.shop, date: e.date, cat: e.cat, inc: e.inc !== false, memo: e.memo || '', proj: e.proj || '', itemsText: C.itemsToText(e.items), place: e.place || '', who: (e.who || []).slice(), ptag: ((S.data.projects.reduce((a, p) => a.concat(p.records), []).find((r) => r.src === e.id)) || {}).tag || '', more: e.inc === false || !!e.memo || !!e.proj || !!e.place || !!(e.items && e.items.length) } : { id: '', amt: '', shop: '', date: today(), cat: '食費', inc: true, memo: '', proj: '', itemsText: '', place: '', who: [], ptag: '', more: false };
   }
   K.newForm = newForm;
   K.sheets.rec = function () {
     const f = S.form, amt = parseInt(f.amt, 10) || 0;
     const quick = S.data.quick.length ? '<div class="chips"><span class="hint" style="align-self:center">クイック記録</span>' + S.data.quick.map((x) => '<button class="chip dash" data-act="qpick" data-id="' + x.id + '">' + esc(x.shop) + (x.amt ? ' ' + C.num(x.amt) + '円' : '') + '</button>').join('') + '</div>' : '';
     const saveQ = amt > 0 && f.shop.trim() && !f.id ? '<button class="link" style="align-self:flex-start;padding-left:0" data-act="qsave">この内容をクイック記録に保存</button>' : '';
-    const projs = S.data.projects.length ? '<div class="hint">プロジェクトに記録（出金として入ります）</div><div class="chips"><button class="chip ' + (!f.proj ? 'on' : '') + '" data-act="fproj" data-id="">なし</button>' + S.data.projects.map((p) => '<button class="chip ' + (f.proj === p.id ? 'on' : '') + '" data-act="fproj" data-id="' + p.id + '">' + esc(p.name) + '</button>').join('') + '</div>' : '';
+    const projs = S.data.projects.length ? '<div class="hint">プロジェクトに記録（出金として入ります）</div><div class="chips"><button class="chip ' + (!f.proj ? 'on' : '') + '" data-act="fproj" data-id="">なし</button>' + S.data.projects.map((p) => '<button class="chip ' + (f.proj === p.id ? 'on' : '') + '" data-act="fproj" data-id="' + p.id + '">' + esc(p.name) + '</button>').join('') + '</div>' + (f.proj && projOf(f.proj) ? K.tagRow(projOf(f.proj), f.ptag, 'x') : '') : '';
     const more = f.more ? '<button class="srow" data-act="inc" role="switch" aria-checked="' + f.inc + '"><span>月の集計に含める</span><span class="v">' + (f.inc ? 'オン' : 'オフ') + '</span></button>' + projs + '<label class="f">場所<input class="in" data-f="xplace" value="' + esc(f.place || '') + '" placeholder="例：渋谷駅、○○公園"></label><label class="f">メモ<input class="in" data-f="memo" value="' + esc(f.memo) + '"></label><label class="f">買ったもの（1行に1つ。金額は後ろに）<textarea class="in" data-f="itemsText" rows="4" style="height:auto;padding:10px" placeholder="牛乳 198&#10;食器用洗剤 178">' + esc(f.itemsText || '') + '</textarea></label>' : '';
     return K.sheet(f.id ? '支出を編集' : '支出を登録',
       '<label class="f">金額（必須）<input class="in amt" id="f-amt" data-f="amt" inputmode="numeric" pattern="[0-9]*" placeholder="0" value="' + esc(f.amt) + '"></label>' +
@@ -94,7 +94,7 @@
   function syncProjectRecord(e, form) {
     S.data.projects.forEach((p) => { p.records = p.records.filter((r) => r.src !== e.id); });
     const pj = form.proj ? projOf(form.proj) : null;
-    if (pj) { pj.records.push({ id: K.nid('r'), type: 'out', amt: e.amt, date: e.date, memo: e.shop || '支出', src: e.id }); e.proj = pj.id; } else e.proj = '';
+    if (pj) { pj.records.push({ id: K.nid('r'), type: 'out', amt: e.amt, date: e.date, memo: e.shop || '支出', src: e.id, tag: form.ptag || '' }); e.proj = pj.id; } else e.proj = '';
     return pj;
   }
   function submit() {
@@ -187,7 +187,7 @@
     cat: (d) => { S.form.cat = d.c; K.render(); },
     more: () => { S.form.more = !S.form.more; K.render(); },
     inc: () => { S.form.inc = !S.form.inc; K.render(); },
-    fproj: (d) => { S.form.proj = d.id; K.render(); },
+    fproj: (d) => { if (S.form.proj !== d.id) S.form.ptag = ''; S.form.proj = d.id; S.tagAdd = ''; K.render(); },
     submit,
     qpick: (d) => { const x = S.data.quick.find((v) => v.id === d.id); if (x) { if (x.amt) S.form.amt = String(x.amt); S.form.shop = x.shop; S.form.cat = x.cat; K.render(); } },
     qsave: () => { const f = S.form; S.data.quick.push({ id: K.nid('q'), shop: f.shop.trim(), cat: f.cat, amt: parseInt(f.amt, 10) || 0 }); K.save(); K.showToast('クイック記録に保存しました'); K.render(); },

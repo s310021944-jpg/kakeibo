@@ -62,6 +62,21 @@
     if (!Array.isArray(a)) return [];
     return a.filter((i) => i && String(i.n || '').trim()).slice(0, 60).map((i) => ({ n: String(i.n).trim().slice(0, 40), p: Math.max(0, Math.round(Number(i.p) || 0)) }));
   }
+  function cleanTags(a) {
+    if (!Array.isArray(a)) return [];
+    const seen = {}; return a.map((n) => String(n || '').trim().slice(0, 12)).filter((n) => n && !seen[n] && (seen[n] = 1)).slice(0, 12);
+  }
+  // 予算の期間（毎月・毎週）に入る記録だけを返す。期間なしなら全部
+  function projWindow(p, t) {
+    if (!t || !p.period) return p.records;
+    if (p.period === 'month') return p.records.filter((r) => ym(r.date) === ym(t));
+    const d = parse(t), off = (d.getDay() + 6) % 7, a = ymd(new Date(d.getFullYear(), d.getMonth(), d.getDate() - off)), b = ymd(new Date(d.getFullYear(), d.getMonth(), d.getDate() - off + 6));
+    return p.records.filter((r) => r.date >= a && r.date <= b);
+  }
+  function tagTotals(recs) {
+    const o = {}; recs.forEach((r) => { const k = r.tag || ''; const x = o[k] || (o[k] = { tag: k, out: 0, inn: 0, cnt: 0 }); if (r.type === 'in') x.inn += r.amt; else x.out += r.amt; x.cnt++; });
+    return Object.keys(o).map((k) => o[k]).sort((a, b) => (b.out + b.inn) - (a.out + a.inn));
+  }
   function cleanWho(a) {
     if (!Array.isArray(a)) return [];
     const seen = {}; return a.map((n) => String(n || '').trim().slice(0, 20)).filter((n) => n && !seen[n] && (seen[n] = 1)).slice(0, 10);
@@ -94,7 +109,7 @@
       shop = { sel: lists.some((l) => l.id === obj.shop.sel) ? obj.shop.sel : lists[0].id, lists };
     }
     const KINDS = ['balance', 'limit', 'net'];
-    const projects = Array.isArray(obj.projects) ? obj.projects.filter((p) => p && p.name).map((p) => ({ id: String(p.id), name: String(p.name), purpose: String(p.purpose || ''), kind: KINDS.indexOf(p.kind) >= 0 ? p.kind : 'balance', goal: Math.max(0, Math.round(Number(p.goal) || 0)), initial: Math.round(Number(p.initial) || 0), icon: String(p.icon || 'wallet'), color: /^#[0-9A-Fa-f]{6}$/.test(p.color || '') ? p.color : '#1F3A56', records: (p.records || []).filter((r) => r && Number(r.amt) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(r.date)).map((r) => ({ id: String(r.id), type: r.type === 'in' ? 'in' : 'out', amt: Math.round(Number(r.amt)), date: r.date, memo: String(r.memo || ''), src: String(r.src || '') })) })) : [];
+    const projects = Array.isArray(obj.projects) ? obj.projects.filter((p) => p && p.name).map((p) => ({ id: String(p.id), name: String(p.name), purpose: String(p.purpose || ''), kind: KINDS.indexOf(p.kind) >= 0 ? p.kind : 'balance', goal: Math.max(0, Math.round(Number(p.goal) || 0)), initial: Math.round(Number(p.initial) || 0), icon: String(p.icon || 'wallet'), color: /^#[0-9A-Fa-f]{6}$/.test(p.color || '') ? p.color : '#1F3A56', records: (p.records || []).filter((r) => r && Number(r.amt) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(r.date)).map((r) => ({ id: String(r.id), type: r.type === 'in' ? 'in' : 'out', amt: Math.round(Number(r.amt)), date: r.date, memo: String(r.memo || ''), src: String(r.src || ''), tag: String(r.tag || '').slice(0, 12) })), tags: cleanTags(p.tags), period: ['month', 'week'].indexOf(p.period) >= 0 ? p.period : '' })) : [];
     const learn = { alias: {}, total: {} };
     ['alias', 'total'].forEach((k) => { const src = obj.learn && obj.learn[k]; if (src && typeof src === 'object') Object.keys(src).slice(0, 300).forEach((a) => { if (a && src[a]) learn[k][String(a).slice(0, 40)] = String(src[a]).slice(0, 40); }); });
     const people = cleanWho(obj.people);
@@ -150,12 +165,13 @@
     Object.keys(seen).forEach((k) => { cnt[seen[k]]++; });
     return tot.map((x, i) => ({ dow: '日月火水木金土'[i], tot: x, days: cnt[i], avg: cnt[i] ? Math.round(x / cnt[i]) : 0 }));
   }
-  function projCalc(p) {
-    const inn = sum(p.records.filter((r) => r.type === 'in').map((r) => r.amt)), out = sum(p.records.filter((r) => r.type === 'out').map((r) => r.amt));
+  function projCalc(p, t) {
+    const rr = p.kind === 'limit' ? projWindow(p, t) : p.records;
+    const inn = sum(rr.filter((r) => r.type === 'in').map((r) => r.amt)), out = sum(rr.filter((r) => r.type === 'out').map((r) => r.amt));
     const balance = p.initial + inn - out, net = inn - out;
     let main, label, pct = null, note;
     if (p.kind === 'balance') { main = balance; label = '現在残高'; if (p.goal > 0) { pct = Math.min(100, Math.round(balance / p.goal * 100)); note = balance >= p.goal ? '目標に届きました' : 'あと ' + yen(p.goal - balance) + ' で目標'; } else note = '目標は未設定'; }
-    else if (p.kind === 'limit') { main = out - inn; label = '使用額'; if (p.goal > 0) { pct = Math.min(100, Math.round((out - inn) / p.goal * 100)); note = (out - inn) > p.goal ? '予算を ' + yen(out - inn - p.goal) + ' 超えています' : '残り ' + yen(p.goal - (out - inn)); } else note = '予算は未設定'; }
+    else if (p.kind === 'limit') { main = out - inn; label = (p.period === 'month' ? '今月の' : p.period === 'week' ? '今週の' : '') + '使用額'; if (p.goal > 0) { pct = Math.min(100, Math.round((out - inn) / p.goal * 100)); note = (out - inn) > p.goal ? '予算を ' + yen(out - inn - p.goal) + ' 超えています' : '残り ' + yen(p.goal - (out - inn)); } else note = '予算は未設定'; }
     else { main = net; label = '累計収支'; note = out > 0 ? '回収率 ' + Math.round(inn / out * 100) + '%' : '記録がありません'; }
     return { inn, out, balance, net, main, label, pct, note };
   }
@@ -314,6 +330,6 @@
     const shops = data.shop.lists.filter((l) => l.day === date && shopLeft(l) > 0);
     return { total: sum(ex.filter(counted).map((e) => e.amt)), exps: ex, evs, shops, hito: data.hito[date] || '' };
   }
-  root.Core = { whoTotals, cleanWho, parseEventsText, parseIcs, cleanItems, itemsToText, textToItems, findItems, chainKey, canonShop, applyLearn, learnFrom, parseReceipt, guessCat, matchShopItems, sum, AISLES, aisleOf, shopLeft, shopGroups, addShopItem, heatOf, dowName, dayLabel, shopDayChip, catRank, PALETTE, donutCSS, monthSeries, dowTotals, projCalc, projSeries, dayInfo, CATS, pad, ymd, parse, ym, num, yen, counted, addMonths, daysIn, monthTotal, catTotals, weekBars, forecast, budgetState, compareLastMonth, defaults, homeNote, normalize };
+  root.Core = { projWindow, tagTotals, cleanTags, whoTotals, cleanWho, parseEventsText, parseIcs, cleanItems, itemsToText, textToItems, findItems, chainKey, canonShop, applyLearn, learnFrom, parseReceipt, guessCat, matchShopItems, sum, AISLES, aisleOf, shopLeft, shopGroups, addShopItem, heatOf, dowName, dayLabel, shopDayChip, catRank, PALETTE, donutCSS, monthSeries, dowTotals, projCalc, projSeries, dayInfo, CATS, pad, ymd, parse, ym, num, yen, counted, addMonths, daysIn, monthTotal, catTotals, weekBars, forecast, budgetState, compareLastMonth, defaults, homeNote, normalize };
   if (typeof module !== 'undefined') module.exports = root.Core;
 })(typeof window !== 'undefined' ? window : globalThis);
