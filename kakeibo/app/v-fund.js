@@ -1,16 +1,22 @@
 (function () {
   'use strict';
   const K = window.K, C = K.C, S = K.S, A = K.A, esc = K.esc, today = K.today, IC = K.IC;
-  Object.assign(S, { pid: null, pForm: null, rForm: null, pPick: null, pRange: 'all' });
+  Object.assign(S, { pid: null, pForm: null, rForm: null, pPick: null, pRange: 'all', pp: { text: '', rows: null }, qr: { buy: '', win: '', tag: '', book: false } });
   const D = () => S.data, proj = (id) => D().projects.find((p) => p.id === id);
   const COLORS = ['#1F3A56', '#C2693A', '#5C8A6B', '#A98BBF', '#4F6D91', '#8A8F98'];
   const KINDS = { balance: ['貯める・残高', '残高と目標までの進み'], limit: ['使いすぎない・予算', '使った額と残り'], net: ['増減を見る・収支', '入った額と出た額の差'] };
   const icon = (p, s) => '<span class="pic" style="' + (s ? 'width:' + s + 'px;height:' + s + 'px;' : '') + 'border-color:' + p.color + ';color:' + p.color + '">' + (IC[p.icon] || IC.wallet) + '</span>';
 
+  // 記録シートの「プロジェクトに数える」チェック
+  const autoProjs = (f) => D().projects.filter((p) => p.auto && p.auto.on && (!p.auto.from || (f.date || today()) >= p.auto.from));
+  const pinState = (f, p) => { if (f.pin && f.pin[p.id] !== undefined) return f.pin[p.id]; const inCat = p.auto.cats.indexOf(f.cat) >= 0; return f.id ? (inCat ? p.auto.skip.indexOf(f.id) < 0 : p.auto.add.indexOf(f.id) >= 0) : inCat; };
+  K.autoRow = (f) => { const ps = autoProjs(f); if (!ps.length) return ''; return '<div class="hint">プロジェクトに数える</div><div class="chips">' + ps.map((p) => { const on = pinState(f, p); return '<button class="chip ' + (on ? 'on' : '') + '" data-act="pinTog" data-id="' + p.id + '" role="checkbox" aria-checked="' + on + '" style="min-height:44px">' + (on ? '✓ ' : '') + esc(p.name) + '</button>'; }).join('') + '</div>'; };
+  K.applyPins = (f, e) => { autoProjs(Object.assign({}, f, { date: e.date })).forEach((p) => { const want = pinState(f, p), inCat = p.auto.cats.indexOf(e.cat) >= 0; p.auto.skip = p.auto.skip.filter((x) => x !== e.id); p.auto.add = p.auto.add.filter((x) => x !== e.id); if (inCat && !want) p.auto.skip.push(e.id); if (!inCat && want) p.auto.add.push(e.id); }); };
+  const view = (p) => (p.auto && p.auto.on ? Object.assign({}, p, { records: p.records.concat(C.projAuto(p, D().expenses)) }) : p);
   function list() {
     const ps = D().projects;
     const cards = ps.map((p) => {
-      const c = C.projCalc(p, today());
+      const c = C.projCalc(view(p), today());
       return '<button class="card pad pcard" data-act="pOpen" data-id="' + p.id + '">' + icon(p) + '<span style="flex:1;min-width:0;text-align:left"><div class="a" style="font-size:16px;font-weight:600">' + esc(p.name) + '</div><div class="b" style="font-size:13px;color:var(--sub)">' + c.label + '　<b style="color:var(--text);font-size:16px">' + C.num(c.main) + '円</b></div>' + (c.pct !== null ? '<div class="prog" style="margin:6px 0 2px"><i style="width:' + c.pct + '%;background:' + p.color + '"></i></div>' : '') + '<div class="b" style="font-size:13px;color:var(--sub)">' + esc(c.note) + '</div></span><span class="b">›</span></button>';
     }).join('');
     const t0 = today(), ym0 = t0.slice(0, 7); let bal = 0, nb = 0, mi = 0, mo = 0;
@@ -83,19 +89,41 @@
     return '<div class="card pad" style="display:flex;flex-direction:column;gap:8px"><div class="hint">月ごとの入出金</div><svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="月ごとの入出金">' + bars + '</svg><div class="hint" style="display:flex;gap:14px;align-items:center"><span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#5C8A6B;margin-right:5px"></i>入金</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#C2693A;margin-right:5px"></i>出金</span><span style="margin-left:auto">' + Number(last.slice(5)) + '月 ' + yenS(lm.i - lm.o) + '</span></div></div>';
   }
   function detail() {
-    const p = proj(S.pid); if (!p) { S.pid = null; return list(); }
+    const real = proj(S.pid); if (!real) { S.pid = null; return list(); }
+    const p = view(real);
     const c = C.projCalc(p, today()), rs = p.records.slice().sort((a, b) => b.date.localeCompare(a.date));
     const head = '<div class="hd"><div class="row"><button class="iconbtn" data-act="pBack" aria-label="一覧に戻る" style="margin-left:-10px">' + IC.back + '</button><button class="close" data-act="pEdit">編集</button></div><h1 style="margin-top:-6px">' + esc(p.name) + '</h1>' + (p.purpose ? '<div class="sub">' + esc(p.purpose) + '</div>' : '') + '</div>';
     const hero = '<div class="card pad" style="display:flex;gap:14px;align-items:center">' + icon(p, 52) + '<div style="flex:1;min-width:0"><div class="hint">' + c.label + '</div><div style="font-size:32px;font-weight:500;color:var(--navy)">' + C.num(c.main) + '<small style="font-size:16px">円</small></div>' + (c.pct !== null ? '<div class="prog" style="margin:4px 0"><i style="width:' + c.pct + '%;background:' + p.color + '"></i></div>' : '') + '<div class="hint">' + esc(c.note) + '</div></div></div>';
     const stats = '<div class="stat3" style="grid-template-columns:1fr 1fr"><div class="card"><span>入った額</span><b>' + C.yen(c.inn) + '</b></div><div class="card"><span>出た額</span><b>' + C.yen(c.out) + '</b></div></div>';
-    const recs = '<div class="card pad"><div class="hint">記録</div>' + (rs.length ? rs.map((r) => '<div class="row2"><div data-act="rEdit" data-id="' + r.id + '" style="flex:1;min-width:0;cursor:pointer"><div class="a">' + esc(r.memo || (r.type === 'in' ? '入金' : '出金')) + '</div><div class="b">' + Number(r.date.slice(5, 7)) + '/' + Number(r.date.slice(8)) + (r.tag ? '・' + esc(r.tag) : '') + (r.src ? '・家計簿から' : '') + '</div></div><div style="display:flex;align-items:center"><span class="amt" style="color:' + (r.type === 'in' ? 'var(--navy)' : 'var(--text)') + '">' + (r.type === 'in' ? '+' : '−') + C.num(r.amt) + '円</span><button class="x" data-act="rDel" data-id="' + r.id + '" aria-label="この記録を削除" style="min-width:44px;min-height:44px;font-size:18px;color:var(--sub)">×</button></div></div>').join('') : '<div class="empty">記録はまだありません。</div>') + '</div>';
-    const add = '<div class="card pad" style="display:flex;flex-direction:column;gap:8px"><div class="hint">' + (S.rForm.id ? '記録を直す' : '記録を足す') + '</div><div class="chips"><button class="chip ' + (S.rForm.type === 'in' ? 'on' : '') + '" data-act="rType" data-k="in">入金</button><button class="chip ' + (S.rForm.type === 'out' ? 'on' : '') + '" data-act="rType" data-k="out">出金</button></div>' + K.tagRow(p, S.rForm.tag, 'r') + '<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px"><input class="in" inputmode="numeric" data-f="rAmt" placeholder="金額" value="' + esc(S.rForm.amt) + '" aria-label="金額"><input class="in" data-f="rMemo" placeholder="メモ" value="' + esc(S.rForm.memo) + '" aria-label="メモ"></div><label class="f">日付<input class="in" type="date" data-f="rDate" value="' + esc(S.rForm.date || today()) + '"></label><button class="btn ' + (parseInt(S.rForm.amt, 10) > 0 ? '' : 'off') + '" data-act="rAdd">' + (S.rForm.id ? '保存する' : '記録する') + '</button>' + (S.rForm.id ? '<button class="btn sec" data-act="rCancel">やめる</button>' : '') + '</div>';
+    const recs = '<div class="card pad"><div class="hint">記録</div>' + (rs.length ? rs.map((r) => '<div class="row2"><div ' + (r.auto ? '' : 'data-act="rEdit" data-id="' + r.id + '" ') + 'style="flex:1;min-width:0;' + (r.auto ? '' : 'cursor:pointer') + '"><div class="a">' + esc(r.memo || (r.type === 'in' ? '入金' : '出金')) + '</div><div class="b">' + Number(r.date.slice(5, 7)) + '/' + Number(r.date.slice(8)) + (r.tag ? '・' + esc(r.tag) : '') + (r.auto ? '・' + esc(r.cat) + '・家計簿から自動' : r.src ? '・家計簿から' : '') + (r.book ? '・家計簿に加算' : '') + '</div></div><div style="display:flex;align-items:center"><span class="amt" style="color:' + (r.type === 'in' ? 'var(--navy)' : 'var(--text)') + '">' + (r.type === 'in' ? '+' : '−') + C.num(r.amt) + '円</span>' + (r.auto ? '<span style="min-width:12px"></span>' : '<button class="x" data-act="rDel" data-id="' + r.id + '" aria-label="この記録を削除" style="min-width:44px;min-height:44px;font-size:18px;color:var(--sub)">×</button>') + '</div></div>').join('') : '<div class="empty">記録はまだありません。</div>') + '</div>';
+    const add = '<div class="card pad" style="display:flex;flex-direction:column;gap:8px"><div class="hint">' + (S.rForm.id ? '記録を直す' : '記録を足す') + '</div><div class="chips"><button class="chip ' + (S.rForm.type === 'in' ? 'on' : '') + '" data-act="rType" data-k="in">入金</button><button class="chip ' + (S.rForm.type === 'out' ? 'on' : '') + '" data-act="rType" data-k="out">出金</button></div>' + K.tagRow(p, S.rForm.tag, 'r') + '<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px"><input class="in" inputmode="numeric" data-f="rAmt" placeholder="金額" value="' + esc(S.rForm.amt) + '" aria-label="金額"><input class="in" data-f="rMemo" placeholder="メモ" value="' + esc(S.rForm.memo) + '" aria-label="メモ"></div>' + (S.rForm.type === 'in' ? '<button class="chip ' + (S.rForm.book ? 'on' : '') + '" data-act="rBook" style="align-self:flex-start">' + (S.rForm.book ? '✓ ' : '') + '勝ち分として家計簿にも加算</button>' : '') + '<label class="f">日付<input class="in" type="date" data-f="rDate" value="' + esc(S.rForm.date || today()) + '"></label><button class="btn ' + (parseInt(S.rForm.amt, 10) > 0 ? '' : 'off') + '" data-act="rAdd">' + (S.rForm.id ? '保存する' : '記録する') + '</button>' + (S.rForm.id ? '<button class="btn sec" data-act="rCancel">やめる</button>' : '') + '</div>';
     const win = p.kind === 'limit' ? C.projWindow(p, today()) : p.records, tt = C.tagTotals(win).filter((x) => x.tag);
     const tagCard = tt.length ? '<div class="card pad"><div class="hint">タグ別' + (p.period === 'month' ? '（今月）' : p.period === 'week' ? '（今週）' : '') + '</div>' + tt.map((x) => '<div class="row2"><span class="a">' + esc(x.tag) + '<small class="hint">　' + x.cnt + '件</small></span><span class="amt">' + (x.out ? C.num(x.out) + '円' : '') + (x.out && x.inn ? ' / ' : '') + (x.inn ? '+' + C.num(x.inn) + '円' : '') + '</span></div>').join('') + '</div>' : '';
-    return '<div class="sc" data-k="pd">' + head + hero + stats + tagCard + '<div class="card pad"><div class="hint">推移</div>' + trend(p) + '</div>' + monthly(p) + add + recs + '</div>';
+    const rate = c.out > 0 ? '<div class="card pad" style="display:flex;justify-content:space-between;align-items:baseline"><span class="hint">回収率（入った額 ÷ 出た額）</span><b style="font-size:22px;color:' + (c.inn >= c.out ? '#3F7A55' : 'var(--text)') + '">' + Math.round(c.inn / c.out * 100) + '%</b></div>' : '';
+    const day = {}; real.records.forEach((r) => { day[r.date] = (day[r.date] || 0) + (r.type === 'in' ? r.amt : -r.amt); });
+    const mc = C.projCalc(Object.assign({}, real, { kind: 'net', period: '' }), today()), net = mc.inn - mc.out, mk = C.ym(today()), mnet = real.records.filter((r) => C.ym(r.date) === mk).reduce((a, r) => a + (r.type === 'in' ? r.amt : -r.amt), 0);
+    const sgn = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + C.num(Math.abs(n)) + '円', colr = (n) => (n > 0 ? '#3F7A55' : n < 0 ? '#B5532F' : 'var(--text)');
+    const days = Object.keys(day).sort().reverse().slice(0, 7);
+    const pl = p.kind === 'net' || !real.records.length ? '' : '<div class="card pad" style="display:flex;flex-direction:column;gap:6px"><div class="hint">' + (real.auto && real.auto.on ? '馬券などの収支（勝ち負け）' : '収支（勝ち負け）') + '</div><div style="display:flex;align-items:baseline;justify-content:space-between"><span style="font-size:34px;font-weight:500;color:' + colr(net) + '">' + sgn(net) + '</span><span style="font-size:15px;color:' + colr(net) + '">' + (net > 0 ? '勝ち' : net < 0 ? '負け' : 'トントン') + '</span></div><div class="hint">今月 <b style="color:' + colr(mnet) + '">' + sgn(mnet) + '</b></div>' + (days.length ? '<div class="hint" style="margin-top:4px">日ごと</div>' + days.map((d) => '<div class="row2"><span class="a">' + Number(d.slice(5, 7)) + '/' + Number(d.slice(8)) + '</span><span class="amt" style="color:' + colr(day[d]) + '">' + sgn(day[d]) + '</span></div>').join('') : '') + '</div>';
+    const au = real.auto && real.auto.on ? (() => {
+      const inc = C.projAuto(real, D().expenses), sum = inc.reduce((a, r) => a + r.amt, 0), left = C.projAutoLeft(real, D().expenses), lk = Object.keys(left).filter((k) => left[k] > 0);
+      const ca = C.projCalc(Object.assign({}, real, { records: C.projAuto(real, D().expenses) }), today()), cm = C.projCalc(real, today()), bet = cm.main;
+      const brk = real.records.length && real.kind === 'limit' ? '<div class="card pad" style="display:flex;flex-direction:column;gap:4px"><div class="hint">使用額の内訳</div><div style="display:flex;justify-content:space-between"><span>生活費（家計簿から）</span><b>' + C.num(ca.main) + '円</b></div><div style="display:flex;justify-content:space-between"><span>馬券など（購入 − 払戻）</span><b style="color:' + (bet > 0 ? '#B5532F' : '#3F7A55') + '">' + (bet > 0 ? '+' : bet < 0 ? '−' : '') + C.num(Math.abs(bet)) + '円</b></div><div style="display:flex;justify-content:space-between;border-top:1px solid var(--soft);padding-top:4px"><span>合計（予算にカウント）</span><b>' + C.num(ca.main + bet) + '円</b></div></div>' : '';
+      return brk + '<div class="card pad" style="display:flex;flex-direction:column;gap:6px"><div class="hint">家計簿から自動で入っている分</div><div style="font-size:22px;font-weight:500">' + C.num(sum) + '円</div><div class="hint">' + md(real.auto.from || today()) + ' から数えています。入れるカテゴリー：' + (real.auto.cats.length ? real.auto.cats.map(esc).join('・') : 'なし') + '</div>' + (lk.length ? '<div class="hint">数えていない分：' + lk.map((k) => esc(k) + ' ' + C.num(left[k]) + '円').join('、') + '</div>' : '') + '<div class="hint">1件ずつ入れる・入れないは、家計簿に記録するときのチェックで選べます。</div></div>';
+    })() : '';
+    const q = S.qr, qb = parseInt(q.buy, 10) || 0, qw = parseInt(q.win, 10) || 0;
+    const quick = '<div class="card pad" style="display:flex;flex-direction:column;gap:8px"><div class="hint">1日ぶんをまとめて入れる</div><div class="hint" style="margin-top:-4px">その日の購入合計と払戻合計を入れるだけ。レースごとの入力は要りません。</div><label class="f">日付<input class="in" type="date" data-f="qrDate" value="' + esc(q.date || today()) + '"></label>' + K.tagRow(p, q.tag, 'q') + '<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px"><input class="in" inputmode="numeric" data-f="qrBuy" placeholder="その日の購入合計" value="' + esc(q.buy) + '" aria-label="買った額"><input class="in" inputmode="numeric" data-f="qrWin" placeholder="その日の払戻合計（外れは空）" value="' + esc(q.win) + '" aria-label="払戻"></div><button class="chip ' + (q.book ? 'on' : '') + '" data-act="qrBook" style="align-self:flex-start">' + (q.book ? '✓ ' : '') + '勝ち分を家計簿にも加算</button><button class="btn ' + (qb > 0 || qw > 0 ? '' : 'off') + '" data-act="qrAdd">' + (qb > 0 || qw > 0 ? '入れる（' + (qw - qb >= 0 ? '+' : '−') + C.num(Math.abs(qw - qb)) + '円）' : '入れる') + '</button><button class="btn sec" data-act="ppOpen">購入履歴を貼り付けて入れる</button></div>';
+    return '<div class="sc" data-k="pd">' + head + hero + au + pl + stats + rate + quick + tagCard + '<div class="card pad"><div class="hint">推移</div>' + trend(p) + '</div>' + monthly(p) + add + recs + '</div>';
   }
   K.screens.fund = () => (S.pid ? detail() : list());
 
+  K.sheets.ppaste = function () {
+    const r = S.pp.rows;
+    if (!r) return K.sheet('購入履歴を貼り付ける', '<div class="hint">IPATやアプリの購入・払戻の履歴を、そのまま貼り付けてください。日付・競馬場・金額を読み取ります。「払戻」「的中」を含む行は、入金になります。</div><textarea class="in" data-f="ppText" rows="8" placeholder="例：\n12/13 中山 11R 馬連 1,000円\n12/13 中山 11R 払戻 3,200円" aria-label="貼り付け" style="min-height:160px;padding:10px 12px">' + esc(S.pp.text) + '</textarea><button class="btn ' + (S.pp.text.trim() ? '' : 'off') + '" data-act="ppRead">読み取る</button>', '貼り付け');
+    const n = r.filter((x) => x.on).length;
+    const rows = r.map((x, i) => '<div style="display:flex;align-items:center;gap:10px;border-top:1px solid var(--soft);padding:6px 0;min-height:56px"><button class="chip ' + (x.on ? 'on' : '') + '" data-act="ppTog" data-i="' + i + '" aria-label="入れる" style="min-width:44px">' + (x.on ? '✓' : '') + '</button><div style="flex:1;min-width:0"><div class="a" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(x.memo) + '</div><div class="b">' + Number(x.date.slice(5, 7)) + '/' + Number(x.date.slice(8)) + (x.tag ? '・' + esc(x.tag) : '') + '</div></div><button class="chip" data-act="ppType" data-i="' + i + '" style="min-height:36px;padding:0 10px;font-size:13px">' + (x.type === 'in' ? '入金' : '出金') + '</button><b style="min-width:76px;text-align:right;color:' + (x.type === 'in' ? '#3F7A55' : '#B5532F') + '">' + (x.type === 'in' ? '+' : '−') + C.num(x.amt) + '</b></div>').join('');
+    return K.sheet('読み取り結果', '<div class="hint">' + r.length + '件見つかりました。入金・出金はタップで切り替えられます。</div><div class="card pad">' + (rows || '<div class="empty">見つかりませんでした。</div>') + '</div><button class="btn ' + (n ? '' : 'off') + '" data-act="ppReg">' + n + '件を入れる</button><button class="btn sec" data-act="ppBack">貼り付けに戻る</button>', '読み取り結果');
+  };
   K.sheets.proj = function () {
     const f = S.pForm;
     return K.sheet(f.id ? 'プロジェクトを編集' : 'プロジェクトを作る',
@@ -105,6 +133,7 @@
       (f.kind !== 'net' ? '<label class="f">' + (f.kind === 'limit' ? '予算' : '目標額') + '（円・任意）<input class="in" inputmode="numeric" data-f="pGoal" value="' + esc(f.goal) + '"></label>' : '') +
       (f.kind === 'limit' ? '<div class="hint">予算の期間</div><div class="chips">' + [['', '通算'], ['month', '毎月'], ['week', '毎週']].map((x) => '<button class="chip ' + ((f.period || '') === x[0] ? 'on' : '') + '" data-act="pPeriod" data-k="' + x[0] + '">' + x[1] + '</button>').join('') + '</div><div class="hint">' + ({ '': '作ってからの合計で見ます', month: '毎月1日に、使用額が0に戻ります', week: '毎週月曜に、使用額が0に戻ります' })[f.period || ''] + '</div>' : '') +
       (f.kind === 'balance' ? '<label class="f">はじめの残高（円）<input class="in" inputmode="numeric" data-f="pInit" value="' + esc(f.initial) + '"></label>' : '') +
+      '<div class="hint">家計簿の支出を自動で入れる</div><div class="chips"><button class="chip ' + (f.autoOn ? 'on' : '') + '" data-act="pAuto">' + (f.autoOn ? '✓ ' : '') + '入れる</button></div>' + (f.autoOn ? '<label class="f">いつから数える<input class="in" type="date" data-f="pFrom" value="' + esc(f.autoFrom || (f.period === 'month' ? today().slice(0, 8) + '01' : today())) + '"></label><div class="hint">入れるカテゴリーを選んでください。選ばなかったもの（たとえば趣味）は数えません。1件ずつの入れる・入れないは、プロジェクトの画面で変えられます。</div><div class="chips">' + C.CATS.map((c) => '<button class="chip ' + (f.autoCats.indexOf(c) >= 0 ? 'on' : '') + '" data-act="pAutoCat" data-k="' + esc(c) + '">' + esc(c) + '</button>').join('') + '</div>' : '') +
       '<div class="hint">色とアイコン</div><div class="chips">' + COLORS.map((c) => '<button class="chip ' + (f.color === c ? 'on' : '') + '" data-act="pColor" data-k="' + c + '" aria-label="色 ' + c + '" style="min-width:44px"><i style="display:inline-block;width:18px;height:18px;border-radius:9px;background:' + c + '"></i></button>').join('') + '</div><div class="chips">' + K.ICONS.map((i) => '<button class="chip ' + (f.icon === i ? 'on' : '') + '" data-act="pIcon" data-k="' + i + '" aria-label="アイコン ' + i + '" style="min-width:44px">' + IC[i] + '</button>').join('') + '</div>' +
       '<button class="btn ' + (f.name.trim() ? '' : 'off') + '" data-act="pSave">' + (f.id ? '保存する' : '作る') + '</button>' + (f.id ? '<button class="btn sec danger" data-act="pDel">このプロジェクトを削除</button>' : ''), 'プロジェクト');
   };
@@ -114,6 +143,11 @@
   K.F.pGoal = { input: (el) => { S.pForm.goal = dig(el); } };
   K.F.pInit = { input: (el) => { S.pForm.initial = dig(el); } };
   K.F.rAmt = { input: (el) => { S.rForm.amt = dig(el); const b = document.querySelector('.btn[data-act=rAdd]'); if (b) b.classList.toggle('off', !(parseInt(S.rForm.amt, 10) > 0)); } };
+  K.F.qrBuy = { input: (el) => { S.qr.buy = dig(el); const b = document.querySelector('.btn[data-act=qrAdd]'); if (b) b.classList.toggle('off', !(parseInt(S.qr.buy, 10) > 0 || parseInt(S.qr.win, 10) > 0)); } };
+  K.F.pFrom = { change: (el) => { if (el.value) S.pForm.autoFrom = el.value; } };
+  K.F.qrDate = { change: (el) => { if (el.value) S.qr.date = el.value; } };
+  K.F.qrWin = { input: (el) => { S.qr.win = dig(el); const b = document.querySelector('.btn[data-act=qrAdd]'); if (b) b.classList.toggle('off', !(parseInt(S.qr.buy, 10) > 0 || parseInt(S.qr.win, 10) > 0)); } };
+  K.F.ppText = { input: (el) => { S.pp.text = el.value; const b = document.querySelector('.sheet .btn[data-act=ppRead]'); if (b) b.classList.toggle('off', !el.value.trim()); } };
   K.F.rDate = { change: (el) => { if (el.value) S.rForm.date = el.value; } };
   K.F.rMemo = { input: (el) => { S.rForm.memo = el.value; } };
   S.rForm = { type: 'in', amt: '', memo: '', tag: '' };
@@ -124,36 +158,74 @@
 
   Object.assign(A, {
     pOpen: (d) => { S.pid = d.id; S.pPick = null; S.pRange = 'all'; S.rForm = { type: 'in', amt: '', memo: '', tag: '' }; S.tagAdd = ''; K.render(); },
-    tagTog: (d) => { if (d.k === 'x') S.form.ptag = S.form.ptag === d.n ? '' : d.n; else S.rForm.tag = S.rForm.tag === d.n ? '' : d.n; K.render(); },
+    tagTog: (d) => { if (d.k === 'q') S.qr.tag = S.qr.tag === d.n ? '' : d.n; else if (d.k === 'x') S.form.ptag = S.form.ptag === d.n ? '' : d.n; else S.rForm.tag = S.rForm.tag === d.n ? '' : d.n; K.render(); },
     tagOpen: (d) => { S.tagAdd = S.tagAdd === d.k ? '' : d.k; S.tagText = ''; K.render(); if (S.tagAdd) setTimeout(() => { const i = document.getElementById('tag-new'); if (i) i.focus(); }, 60); },
     tagAdd: (d) => {
       const n = (S.tagText || '').trim().slice(0, 12); if (!n) return;
       const p = d.k === 'x' ? proj(S.form.proj) : proj(S.pid); if (!p) return;
       p.tags = p.tags || []; if (p.tags.indexOf(n) < 0 && p.tags.length < 12) p.tags.push(n);
-      if (d.k === 'x') S.form.ptag = n; else S.rForm.tag = n;
+      if (d.k === 'q') S.qr.tag = n; else if (d.k === 'x') S.form.ptag = n; else S.rForm.tag = n;
       S.tagAdd = ''; S.tagText = ''; K.save(); K.render();
     },
     pPick: (d) => { S.pPick = +d.i; K.render(); },
     pRange: (d) => { S.pRange = d.k; S.pPick = null; K.render(); },
     pBack: () => { S.pid = null; K.render(); },
-    pNew: () => { S.pForm = { id: '', name: '', purpose: '', kind: 'balance', goal: '', initial: '0', period: '', color: COLORS[0], icon: 'wallet' }; S.sheet = 'proj'; K.render(); },
-    pEdit: () => { const p = proj(S.pid); S.pForm = { id: p.id, name: p.name, purpose: p.purpose || '', kind: p.kind, goal: p.goal ? String(p.goal) : '', initial: String(p.initial || 0), period: p.period || '', color: p.color, icon: p.icon }; S.sheet = 'proj'; K.render(); },
+    pNew: () => { S.pForm = { id: '', name: '', purpose: '', kind: 'balance', goal: '', initial: '0', period: '', color: COLORS[0], icon: 'wallet', autoOn: false, autoCats: [], autoFrom: '' }; S.sheet = 'proj'; K.render(); },
+    pEdit: () => { const p = proj(S.pid); S.pForm = { id: p.id, name: p.name, purpose: p.purpose || '', kind: p.kind, goal: p.goal ? String(p.goal) : '', initial: String(p.initial || 0), period: p.period || '', color: p.color, icon: p.icon, autoOn: !!(p.auto && p.auto.on), autoCats: ((p.auto && p.auto.cats) || []).slice(), autoFrom: (p.auto && p.auto.from) || '', autoSkip: ((p.auto && p.auto.skip) || []).slice(), autoAdd: ((p.auto && p.auto.add) || []).slice() }; S.sheet = 'proj'; K.render(); },
     pPeriod: (d) => { S.pForm.period = d.k; K.render(); },
     pKind: (d) => { S.pForm.kind = d.k; K.render(); }, pColor: (d) => { S.pForm.color = d.k; K.render(); }, pIcon: (d) => { S.pForm.icon = d.k; K.render(); },
     pSave: () => {
       const f = S.pForm; if (!f.name.trim()) return;
-      const vals = { name: f.name.trim(), purpose: f.purpose.trim(), kind: f.kind, goal: parseInt(f.goal, 10) || 0, initial: f.kind === 'balance' ? (parseInt(f.initial, 10) || 0) : 0, period: f.kind === 'limit' ? (f.period || '') : '', color: f.color, icon: f.icon };
+      const vals = { name: f.name.trim(), purpose: f.purpose.trim(), kind: f.kind, goal: parseInt(f.goal, 10) || 0, initial: f.kind === 'balance' ? (parseInt(f.initial, 10) || 0) : 0, period: f.kind === 'limit' ? (f.period || '') : '', color: f.color, icon: f.icon, auto: { on: !!f.autoOn, skip: (f.autoSkip || []).slice(), add: (f.autoAdd || []).slice(), cats: f.autoCats.slice(), from: f.autoFrom || (f.period === 'month' ? today().slice(0, 8) + '01' : today()) } };
       if (f.id) Object.assign(proj(f.id), vals); else { const p = Object.assign({ id: K.nid('p'), records: [] }, vals); D().projects.push(p); S.pid = p.id; }
       S.sheet = null; K.save(); K.showToast('保存しました'); K.render();
     },
     pDel: () => { const before = K.snapshot(); D().projects = D().projects.filter((p) => p.id !== S.pForm.id); S.pid = null; S.sheet = null; K.save(); K.showToast('プロジェクトを削除しました', () => K.restore(before)); K.render(); },
     rType: (d) => { S.rForm.type = d.k; K.render(); },
-    rEdit: (d) => { const r = proj(S.pid).records.find((x) => x.id === d.id); if (!r) return; S.rForm = { id: r.id, type: r.type, amt: String(r.amt), memo: r.memo || '', tag: r.tag || '', date: r.date }; K.render(); setTimeout(() => { const i = document.querySelector('[data-f=rAmt]'); if (i && i.scrollIntoView) i.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 50); },
+    rEdit: (d) => { const r = proj(S.pid).records.find((x) => x.id === d.id); if (!r) return; S.rForm = { id: r.id, type: r.type, amt: String(r.amt), memo: r.memo || '', tag: r.tag || '', date: r.date, book: !!r.book }; K.render(); setTimeout(() => { const i = document.querySelector('[data-f=rAmt]'); if (i && i.scrollIntoView) i.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 50); },
+    qrBook: () => { S.qr.book = !S.qr.book; K.render(); },
+    qrAdd: () => {
+      const buy = parseInt(S.qr.buy, 10) || 0, win = parseInt(S.qr.win, 10) || 0; if (!(buy > 0 || win > 0)) return; const p = proj(S.pid), date = S.qr.date || today(), tag = S.qr.tag || '', before = K.snapshot();
+      if (buy > 0) p.records.push({ id: K.nid('r'), type: 'out', amt: buy, date, memo: '馬券購入（1日）', src: '', tag });
+      if (win > 0) p.records.push({ id: K.nid('r'), type: 'in', amt: win, date, memo: '払戻（1日）', src: '', tag, book: !!S.qr.book });
+      S.qr = { buy: '', win: '', tag, book: S.qr.book, date: '' }; K.save(); const net = win - buy; K.showToast((net >= 0 ? '+' : '−') + C.num(Math.abs(net)) + '円で記録しました', () => K.restore(before)); K.render();
+    },
+    ppOpen: () => { S.pp = { text: '', rows: null }; S.sheet = 'ppaste'; K.render(); },
+    ppRead: () => {
+      const p = proj(S.pid), t = today(); if (!S.pp.text.trim()) return; const rows = [];
+      const VEN = ['札幌', '函館', '福島', '新潟', '東京', '中山', '中京', '京都', '阪神', '小倉', '大井', '川崎', '船橋', '浦和', '園田', '門別'];
+      String(S.pp.text).normalize('NFKC').split(/\r?\n/).forEach((l) => {
+        l = l.trim(); if (!l) return; const am = []; l.replace(/[¥￥]\s*([\d,]+)|([\d,]+)\s*円/g, (m, a, b) => { am.push(parseInt(String(a || b).replace(/,/g, ''), 10)); return m; }); if (!am.length || !(am[0] > 0)) return;
+        const win = /払戻|払い戻し|的中|配当|返還|当たり/.test(l);
+        let date = t, m;
+        if ((m = l.match(/(20\d{2})[\/.\-年]\s*(\d{1,2})[\/.\-月]\s*(\d{1,2})/))) date = m[1] + '-' + C.pad(+m[2]) + '-' + C.pad(+m[3]);
+        else if ((m = l.match(/(\d{1,2})\s*[\/月]\s*(\d{1,2})/)) && +m[1] >= 1 && +m[1] <= 12 && +m[2] >= 1 && +m[2] <= 31) { let y = +t.slice(0, 4); const d0 = y + '-' + C.pad(+m[1]) + '-' + C.pad(+m[2]); if (d0 > t) y--; date = y + '-' + C.pad(+m[1]) + '-' + C.pad(+m[2]); }
+        const ven = VEN.find((v) => l.indexOf(v) >= 0) || '', amt = win ? am[am.length - 1] : am[0];
+        rows.push({ on: true, type: win ? 'in' : 'out', amt, date, tag: ven, memo: l.replace(/[¥￥]\s*[\d,]+|[\d,]+\s*円/g, '').replace(/\s+/g, ' ').trim().slice(0, 30) || (win ? '払戻' : '馬券購入') });
+      });
+      S.pp.rows = rows; if (!rows.length) K.showToast('金額（◯円）が見つかりませんでした'); K.render();
+    },
+    ppTog: (d) => { const r = S.pp.rows[+d.i]; r.on = !r.on; K.render(); },
+    ppType: (d) => { const r = S.pp.rows[+d.i]; r.type = r.type === 'in' ? 'out' : 'in'; K.render(); },
+    ppBack: () => { S.pp.rows = null; K.render(); },
+    ppReg: () => {
+      const p = proj(S.pid), pick = (S.pp.rows || []).filter((r) => r.on && r.amt > 0); if (!pick.length) return; const before = K.snapshot();
+      pick.forEach((r) => { p.records.push({ id: K.nid('r'), type: r.type, amt: r.amt, date: r.date, memo: r.memo, src: '', tag: r.tag, book: false }); if (r.tag && (p.tags || (p.tags = [])).indexOf(r.tag) < 0 && p.tags.length < 12) p.tags.push(r.tag); });
+      S.sheet = null; S.pp = { text: '', rows: null }; K.save(); K.showToast(pick.length + '件入れました', () => K.restore(before)); K.render();
+    },
+    pinTog: (d) => { const f = S.form; f.pin = f.pin || {}; f.pin[d.id] = !pinState(f, proj(d.id)); K.render(); },
+    autoTog: (d) => {
+      const p = proj(S.pid), e = D().expenses.find((x) => x.id === d.id); if (!p || !e) return; const a = p.auto, inCat = a.cats.indexOf(e.cat) >= 0, list = inCat ? a.skip : a.add, i = list.indexOf(e.id);
+      if (i >= 0) list.splice(i, 1); else list.push(e.id); K.save(); K.render();
+    },
+    pAuto: () => { S.pForm.autoOn = !S.pForm.autoOn; K.render(); },
+    pAutoCat: (d) => { const a = S.pForm.autoCats, i = a.indexOf(d.k); if (i >= 0) a.splice(i, 1); else a.push(d.k); K.render(); },
+    rBook: () => { S.rForm.book = !S.rForm.book; K.render(); },
     rCancel: () => { S.rForm = { type: 'in', amt: '', memo: '', tag: '' }; K.render(); },
     rAdd: () => {
       const f = S.rForm, a = parseInt(f.amt, 10); if (!(a > 0)) return; const pr = proj(S.pid), date = f.date || today();
-      if (f.id) { const r = pr.records.find((x) => x.id === f.id); if (r) Object.assign(r, { type: f.type, amt: a, date, memo: f.memo.trim(), tag: f.tag || '' }); S.rForm = { type: f.type, amt: '', memo: '', tag: '' }; K.save(); K.showToast('直しました'); K.render(); return; }
-      pr.records.push({ id: K.nid('r'), type: f.type, amt: a, date, memo: f.memo.trim(), src: '', tag: f.tag || '' }); S.rForm = { type: f.type, amt: '', memo: '', tag: f.tag || '' }; K.save(); K.showToast('記録しました'); K.render();
+      if (f.id) { const r = pr.records.find((x) => x.id === f.id); if (r) Object.assign(r, { type: f.type, amt: a, date, memo: f.memo.trim(), tag: f.tag || '', book: f.type === 'in' && !!f.book }); S.rForm = { type: f.type, amt: '', memo: '', tag: '' }; K.save(); K.showToast('直しました'); K.render(); return; }
+      pr.records.push({ id: K.nid('r'), type: f.type, amt: a, date, memo: f.memo.trim(), src: '', tag: f.tag || '', book: f.type === 'in' && !!f.book }); S.rForm = { type: f.type, amt: '', memo: '', tag: f.tag || '' }; K.save(); K.showToast(f.type === 'in' && f.book ? '記録しました（家計簿にも加算）' : '記録しました'); K.render();
     },
     rDel: (d) => { const before = K.snapshot(); const p = proj(S.pid); p.records = p.records.filter((r) => r.id !== d.id); K.save(); K.showToast('削除しました', () => K.restore(before)); K.render(); },
   });

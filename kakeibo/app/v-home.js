@@ -24,7 +24,8 @@
     const sub2 = s.budgetOn
       ? '<div class="track"><i style="width:' + rate + '%;background:' + barCol + '"></i></div><div style="display:flex;justify-content:space-between;font-size:14px;margin-top:4px"><span style="font-weight:500">' + (total > s.budget ? '超過 ' + C.num(total - s.budget) : '残り ' + C.num(s.budget - total)) + '円</span><span style="color:var(--onHeadSub)">予算 ' + C.num(s.budget) + '円</span></div>'
       : '<div style="font-size:14px;color:var(--onHeadSub);margin-top:2px">月末の見込み ' + C.num(E.length ? C.forecast(total, t) : 0) + '円</div>';
-    const head = '<div class="hd"><div class="row"><div class="sub">' + dateText() + '</div><button class="iconbtn" data-act="open" data-sheet="set" aria-label="設定">' + IC.gear + '</button></div><div class="sub">今月の支出</div><div class="big">' + C.num(total) + '<small>円</small></div>' + sub2 + '</div>';
+    const bw = C.bookWins(S.data.projects, m), winLine = bw.tot > 0 ? '<div style="font-size:14px;color:var(--onHeadSub);margin-top:2px">勝ち分 +' + C.num(bw.tot) + '円 → 実質 <b style="color:#fff">' + C.num(total - bw.tot) + '円</b></div>' : '';
+    const head = '<div class="hd"><div class="row"><div class="sub">' + dateText() + '</div><button class="iconbtn" data-act="open" data-sheet="set" aria-label="設定">' + IC.gear + '</button></div><div class="sub">今月の支出</div><div class="big">' + C.num(total) + '<small>円</small></div>' + winLine + sub2 + '</div>';
     const left = S.data.shop.lists.reduce((a, l) => a + C.shopLeft(l), 0);
     const grid = '<div class="card grid4"><button class="tile main" data-act="rec"><span class="ic">' + IC.plus + '</span>記録</button><button class="tile" data-act="openShop" aria-label="買い出し"><span class="ic">' + IC.cart + (left ? '<span class="badge">' + left + '</span>' : '') + '</span>買い出し</button><button class="tile" data-act="open" data-sheet="imp"><span class="ic">' + IC.receipt + '</span>取り込み</button><button class="tile" data-act="hist"><span class="ic">' + IC.list + '</span>履歴</button></div>';
     const hl = homeList();
@@ -37,7 +38,7 @@
     const plan = '<div><div class="h2"><span>今日の予定</span><button class="link" data-act="tab" data-t="log">ライフログ ›</button></div><button class="card pad" data-act="tab" data-t="log" style="width:100%;text-align:left;display:block">' + (todayRows || '<div class="empty" style="padding:6px 0">今日の予定はありません。</div>') + '</button></div>';
     const recent = E.slice().sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id)).slice(0, 3);
     const rec = '<div><div class="h2"><span>最近の支出</span><button class="link" data-act="hist">履歴を見る ›</button></div><div class="card pad">' + (recent.length ? recent.map((e) => rowHTML(e, false)).join('') : '<div class="empty">まだ記録がありません。<br>「記録」から、金額だけでも入れてみましょう。</div>') + '</div></div>';
-    return '<div class="sc" data-k="home">' + head + grid + strip + note + week + plan + rec + '</div>';
+    return '<div class="sc" data-k="home">' + head + (K.homeExtra ? K.homeExtra(total, m, t) : '') + grid + strip + note + week + plan + rec + '</div>';
   }
   function rowHTML(e, actions) {
     const d = C.parse(e.date), pj = e.proj ? projOf(e.proj) : null;
@@ -87,7 +88,7 @@
       '<label class="f">店名・支払先（任意）<input class="in" id="f-shop" data-f="shop" placeholder="例：コンビニ" value="' + esc(f.shop) + '"></label>' +
       '<label class="f">日付<input class="in" type="date" data-f="date" value="' + esc(f.date) + '"></label>' + quick + saveQ +
       '<div class="chips">' + C.CATS.map((c) => '<button class="chip ' + (f.cat === c ? 'on' : '') + '" data-act="cat" data-c="' + c + '">' + c + '</button>').join('') + '</div>' +
-      K.whoRow(f.who, 'rec') +
+      (K.autoRow ? K.autoRow(f) : '') + K.whoRow(f.who, 'rec') +
       '<button class="link" style="align-self:flex-start;padding-left:4px" data-act="more">' + (f.more ? '詳細を閉じる' : '詳細（場所・買ったもの・メモ・プロジェクト）') + '</button>' + more +
       '<button class="btn ' + (amt > 0 ? '' : 'off') + '" data-act="submit">' + (f.id ? '更新する' : '登録する') + '</button>', '支出を登録');
   };
@@ -102,6 +103,7 @@
     if (amt <= 0) return;
     const before = K.snapshot(), E = S.data.expenses, m = C.ym(f.date);
     const e = { id: f.id || K.nid('e'), date: f.date || today(), shop: f.shop.trim(), cat: f.cat, amt, inc: f.inc, memo: f.memo.trim(), proj: '', items: C.textToItems(f.itemsText), place: (f.place || '').trim(), who: (f.who || []).slice() };
+    if (K.applyPins) K.applyPins(f, e);
     if (f.id) {
       const i = E.findIndex((x) => x.id === f.id); const old = i >= 0 ? E[i] : null;
       if (i >= 0) E[i] = e; syncProjectRecord(e, f);

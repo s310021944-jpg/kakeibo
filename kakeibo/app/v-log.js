@@ -17,7 +17,7 @@
       const date = m + '-' + C.pad(i), s = stat(date), h = C.heatOf(s.total), isT = date === t;
       const bg = 'var(--h' + h + ')', fg = h === 4 ? '#fff' : 'var(--text)';
       const ev = s.evs.length > 0 || s.shops.length > 0;
-      cells += '<button class="day' + (s.photos && s.photos.length ? ' ph' : '') + (isT ? ' today' : '') + (s.hito ? ' hito' : '') + '" style="background:' + bg + ';color:' + fg + '" data-act="openDay" data-date="' + date + '" aria-label="' + mo + '月' + i + '日' + (s.total ? '、支出 ' + C.num(s.total) + '円' : '') + (ev ? '、予定あり' : '') + (s.hito ? '、ひとことあり' : '') + '"><span>' + i + '</span><i style="' + (ev ? 'background:' + (((s.evs.find((e) => e.color) || {}).color) || (h === 4 ? '#fff' : 'var(--navy)')) : 'visibility:hidden') + '"></i></button>';
+      cells += '<button class="day' + (s.photos && s.photos.length ? ' ph' : '') + (isT ? ' today' : '') + ((s.hito || s.mood || s.wx) ? ' hito' : '') + '" style="background:' + bg + ';color:' + fg + '" data-act="openDay" data-date="' + date + '" aria-label="' + mo + '月' + i + '日' + (s.total ? '、支出 ' + C.num(s.total) + '円' : '') + (ev ? '、予定あり' : '') + (s.hito ? '、ひとことあり' : '') + '"><span>' + i + '</span><i style="' + (ev ? 'background:' + (((s.evs.find((e) => e.color) || {}).color) || (h === 4 ? '#fff' : 'var(--navy)')) : 'visibility:hidden') + '"></i></button>';
     }
     const cal = '<div class="card pad"><div class="seg" style="margin-bottom:6px"><button class="close" data-act="calM" data-k="-1" aria-label="前の月">‹</button><b>' + y + '年' + mo + '月</b><button class="close" data-act="calM" data-k="1" aria-label="次の月">›</button></div><div class="cal7">' + '日月火水木金土'.split('').map((w) => '<span class="w">' + w + '</span>').join('') + cells + '</div>' +
       '<div class="legend"><span>支出 少</span>' + [1, 2, 3, 4].map((h) => '<i style="background:var(--h' + h + ')"></i>').join('') + '<span>多</span><span style="margin-left:8px">● 予定</span><span style="display:flex;align-items:center;gap:4px"><i class="ring"></i>ひとこと</span></div></div>';
@@ -40,7 +40,9 @@
     const stream = '<div class="card pad">' + (rows.length ? rows.join('') : '<div class="empty">この日の記録はありません。</div>') + '</div>';
     const photoCard = K.photoCard ? K.photoCard(date, s.photos || []) : '';
     const hitoVal = S.hitoIn !== null ? S.hitoIn : s.hito;
-    const hito = '<div class="card pad" style="display:flex;flex-direction:column;gap:8px"><div class="hint" style="font-size:13px">ひとこと</div>' + (s.hito ? '<div style="font-size:15px;line-height:1.6">' + esc(s.hito) + '</div><button class="link" style="align-self:flex-start;padding-left:0;color:var(--danger)" data-act="hitoDel">消す</button>' : '') + '<div style="display:grid;grid-template-columns:minmax(0,1fr) 72px;gap:8px"><input class="in" data-f="hito" placeholder="この日をひとことで" value="' + esc(s.hito ? '' : hitoVal) + '" aria-label="ひとこと"><button class="btn" style="padding:0" data-act="hitoSave">残す</button></div></div>';
+    const MOODS = [['5', '最高'], ['4', 'いい'], ['3', 'ふつう'], ['2', 'いまいち'], ['1', 'つらい']], WX = [['sun', '晴れ'], ['cloud', 'くもり'], ['rain', '雨'], ['snow', '雪']];
+    const chipB = (act, k, on, label) => '<button class="chip ' + (on ? 'on' : '') + '" data-act="' + act + '" data-k="' + k + '" style="min-height:38px;padding:0 12px;font-size:14px">' + label + '</button>';
+    const hito = '<div class="card pad" style="display:flex;flex-direction:column;gap:10px"><div class="hint" style="font-size:13px">この日の記録</div><div class="hint">気分</div><div class="chips">' + MOODS.map((m) => chipB('dMood', m[0], String(s.mood) === m[0], m[1])).join('') + '</div><div class="hint">天気</div><div class="chips">' + WX.map((m) => chipB('dWx', m[0], s.wx === m[0], m[1])).join('') + '</div><div class="hint">できごと・日記</div><textarea class="in" data-f="hito" rows="6" maxlength="3000" placeholder="今日あったこと、食べたもの、思ったこと、なんでも" aria-label="できごと・日記" style="min-height:140px;line-height:1.6;resize:vertical;padding:10px 12px">' + esc(hitoVal) + '</textarea><div style="display:flex;justify-content:space-between;align-items:center"><span class="hint">' + [...hitoVal].length + '字</span><span style="display:flex;gap:8px">' + (s.hito ? '<button class="btn sec" style="padding:0 16px;min-height:44px;white-space:nowrap" data-act="hitoDel">消す</button>' : '') + '<button class="btn" style="padding:0 22px;min-height:44px;white-space:nowrap" data-act="hitoSave">保存</button></span></div></div>';
     const prev = (() => { const p = (y) => C.ymd(new Date(d.getFullYear() - 1, d.getMonth(), d.getDate())); const ps = stat(p()); return '<div class="note">去年の今日　' + (ps.exps.length || ps.evs.length || ps.hito ? esc(p()) + '　支出 ' + C.yen(ps.total) + (ps.hito ? '　「' + esc(ps.hito) + '」' : '') : '記録がありません') + '</div>'; })();
     return '<div class="sc" data-k="day" data-swipe="daySwipe">' + head + '<div><div class="hint" style="font-size:13px">この日の支出</div><div style="font-size:42px;font-weight:500;letter-spacing:-.5px">' + C.num(s.total) + '<small style="font-size:18px">円</small></div></div>' + stream + photoCard + hito + prev +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn sec" data-act="evNew">予定・メモを足す</button><button class="btn" data-act="recOn">支出を足す</button></div></div>';
@@ -136,7 +138,9 @@
   K.F.evPlace = { input: (el) => { S.evForm.place = el.value; } };
   K.F.evDate = { change: (el) => { S.evForm.date = el.value || today(); } };
   K.F.evTime = { change: (el) => { S.evForm.time = el.value; } };
-  K.F.hito = { input: (el) => { S.hitoIn = el.value; } };
+  K.F.hito = { input: (el) => { S.hitoIn = el.value; }, change: (el) => { S.hitoIn = el.value; const v = el.value.trim(); if (v) D().hito[S.sel] = v; else delete D().hito[S.sel]; K.save(); } };
+  const keepText = () => { const el = document.querySelector('textarea[data-f=hito]'); if (el) S.hitoIn = el.value; };
+  const saveMeta = (m) => { if (m.mood || m.wx) D().dmeta[S.sel] = m; else delete D().dmeta[S.sel]; K.commit(); };
 
   Object.assign(A, {
     calM: (d) => { S.calM = C.addMonths(S.calM, Number(d.k)); K.render(); },
@@ -194,7 +198,9 @@
         S.sheet = null; S.evForm = null; S.sel = e.date; K.save(); K.showToast('更新しました', () => K.restore(before)); K.render(); return;
       } const f = S.evForm; if (!f.title.trim()) return; D().events.push({ id: K.nid('v'), date: f.date, time: f.time, title: f.title.trim(), place: (f.place || '').trim(), who: (f.who || []).slice(), note: (f.note || '').trim(), color: f.color || '', uid: '', kind: f.kind }); S.sheet = null; S.evForm = null; S.sel = f.date; K.save(); K.showToast(f.kind + 'を追加しました'); K.render(); },
     evDel: (d) => { const before = K.snapshot(); D().events = D().events.filter((e) => e.id !== d.id); K.save(); K.showToast('削除しました', () => K.restore(before)); K.render(); },
-    hitoSave: () => { const v = (S.hitoIn || '').trim(); if (!v) return; D().hito[S.sel] = v; S.hitoIn = null; K.commit(); },
+    hitoSave: () => { const v = (S.hitoIn !== null ? S.hitoIn : (D().hito[S.sel] || '')).trim(); if (v) D().hito[S.sel] = v; else delete D().hito[S.sel]; S.hitoIn = null; K.showToast('保存しました'); K.commit(); },
+    dMood: (d) => { keepText(); const m = D().dmeta[S.sel] || { mood: 0, wx: '' }; m.mood = m.mood === +d.k ? 0 : +d.k; saveMeta(m); },
+    dWx: (d) => { keepText(); const m = D().dmeta[S.sel] || { mood: 0, wx: '' }; m.wx = m.wx === d.k ? '' : d.k; saveMeta(m); },
     hitoDel: () => { delete D().hito[S.sel]; S.hitoIn = null; K.commit(); },
     recOn: () => { S.form = K.newForm(); S.form.date = S.sel; S.sheet = 'rec'; K.render(); setTimeout(() => { const i = document.getElementById('f-amt'); if (i) i.focus(); }, 50); },
     openShopList: (d) => { D().shop.sel = d.id; S.sheet = 'shop'; K.render(); },

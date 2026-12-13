@@ -97,10 +97,11 @@
       const m = I(), pick = m.rows.filter((r) => r.on && r.amt > 0); if (!pick.length) return;
       const before = K.snapshot();
       const notes = C.learnFrom(S.data.learn, pick, m.text);
-      pick.forEach((r) => S.data.expenses.push({ id: K.nid('x'), date: r.date, shop: r.shop.trim(), cat: r.cat, amt: r.amt, inc: true, memo: '', proj: '', items: C.textToItems(r.itemsText) }));
+      pick.forEach((r) => S.data.expenses.push({ id: K.nid('x'), date: r.date, shop: r.shop.trim(), cat: r.cat, amt: r.amt, inc: !C.isTransferShop(r.shop), memo: '', proj: '', items: C.textToItems(r.itemsText) }));
+      const nt = pick.filter((r) => C.isTransferShop(r.shop)).length;
       let ticked = 0; (m.hits || []).forEach((it) => { it.done = true; ticked++; });
       S.sheet = null; S.imp = { text: '', rows: null, lines: [] };
-      K.save(); K.showToast(pick.length + '件登録しました' + (ticked ? '。買い出し' + ticked + '件にチェック' : '') + (notes.length ? '。「' + notes[0] + '」の直し方を覚えました' : ''), () => K.restore(before)); K.render();
+      K.save(); K.showToast(pick.length + '件登録しました' + (ticked ? '。買い出し' + ticked + '件にチェック' : '') + (nt ? '。送金・チャージ' + nt + '件は集計から外しました' : '') + (notes.length ? '。「' + notes[0] + '」の直し方を覚えました' : ''), () => K.restore(before)); K.render();
     },
   });
   const pc = K.onClose; K.onClose = () => { if (pc) pc(); S.imp = { text: '', rows: null, lines: [] }; };
