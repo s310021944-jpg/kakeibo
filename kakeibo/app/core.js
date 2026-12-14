@@ -173,11 +173,16 @@
     const rr = p.kind === 'limit' ? projWindow(p, t) : p.records;
     const inn = sum(rr.filter((r) => r.type === 'in').map((r) => r.amt)), out = sum(rr.filter((r) => r.type === 'out').map((r) => r.amt));
     const balance = p.initial + inn - out, net = inn - out;
-    let main, label, pct = null, note;
+    let main, label, pct = null, note, used = out - inn;
     if (p.kind === 'balance') { main = balance; label = '現在残高'; if (p.goal > 0) { pct = Math.min(100, Math.round(balance / p.goal * 100)); note = balance >= p.goal ? '目標に届きました' : 'あと ' + yen(p.goal - balance) + ' で目標'; } else note = '目標は未設定'; }
-    else if (p.kind === 'limit') { main = out - inn; label = (p.period === 'month' ? '今月の' : p.period === 'week' ? '今週の' : '') + '使用額'; if (p.goal > 0) { pct = Math.min(100, Math.round((out - inn) / p.goal * 100)); note = (out - inn) > p.goal ? '予算を ' + yen(out - inn - p.goal) + ' 超えています' : '残り ' + yen(p.goal - (out - inn)); } else note = '予算は未設定'; }
+    else if (p.kind === 'limit') {
+      const u = out - inn; used = u;
+      if (p.goal > 0) { main = p.goal - u; label = (p.period === 'month' ? '今月の' : p.period === 'week' ? '今週の' : '') + '残り'; pct = Math.max(0, Math.min(100, Math.round(u / p.goal * 100))); note = yen(p.goal) + ' のうち 使用 ' + yen(Math.max(0, u)) + (u < 0 ? '・勝ち分 +' + yen(-u) : '') + (u > p.goal ? '（予算を ' + yen(u - p.goal) + ' 超過）' : ''); }
+      else { main = Math.max(0, u); label = (p.period === 'month' ? '今月の' : p.period === 'week' ? '今週の' : '') + '使用額'; note = u < 0 ? '勝ち分 +' + yen(-u) : '予算は未設定'; }
+    }
     else { main = net; label = '累計収支'; note = out > 0 ? '回収率 ' + Math.round(inn / out * 100) + '%' : '記録がありません'; }
-    return { inn, out, balance, net, main, label, pct, note };
+    const text = p.kind === 'net' ? (net > 0 ? '勝ち ' + num(net) + '円' : net < 0 ? '負け ' + num(-net) + '円' : '0円') : p.kind === 'balance' && main < 0 ? '不足 ' + num(-main) + '円' : p.kind === 'limit' && p.goal > 0 && main < 0 ? '予算超過 ' + num(-main) + '円' : num(main) + '円';
+    return { inn, out, balance, net, main, label, pct, note, text, used };
   }
   function projSeries(p) {
     const rs = p.records.slice().sort((a, b) => a.date.localeCompare(b.date)); let v = p.kind === 'balance' ? p.initial : 0; const pts = [v];
